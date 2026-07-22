@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Home</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+
+<nav class="navbar navbar-dark bg-dark">
+  <div class="container">
+    <a class="navbar-brand" href="/home.html">Maintenance System</a>
+    <div class="d-flex align-items-center gap-3 text-white">
+      <span id="userInfo" class="small"></span>
+      <button class="btn btn-outline-light btn-sm" onclick="logout()">Logout</button>
+    </div>
+  </div>
+</nav>
+
+<div class="container py-5">
+  <h2 class="mb-2">Home</h2>
+  <p class="text-muted mb-4">Choose a module to continue.</p>
+
+  <div class="row g-3">
+    <div class="col-md-4">
+      <div class="card shadow-sm h-100">
+        <div class="card-body">
+          <h5>Dashboard</h5>
+          <p class="text-muted small">Summary, risk machines, monthly cost chart.</p>
+          <a class="btn btn-primary" href="/dashboard.html">Open Dashboard</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-md-4">
+      <div class="card shadow-sm h-100">
+        <div class="card-body">
+          <h5>Machines</h5>
+          <p class="text-muted small">Add, list, delete, edit machines.</p>
+          <a class="btn btn-success" href="/machines.html">Open Machines</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-md-4">
+      <div class="card shadow-sm h-100">
+        <div class="card-body">
+          <h5>Maintenance</h5>
+          <p class="text-muted small">Report issues, complete repairs, view history.</p>
+          <a class="btn btn-warning" href="/maintenance.html">Open Maintenance</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// Guard
+if (localStorage.getItem("loggedIn") !== "true") {
+  window.location.href = "/login.html";
+}
+
+document.getElementById("userInfo").innerText =
+  `Role: ${localStorage.getItem("role")} | User: ${localStorage.getItem("username")}`;
+
+function logout() {
+  localStorage.removeItem("loggedIn");
+  localStorage.removeItem("role");
+  localStorage.removeItem("username");
+  window.location.href = "/login.html";
+}
+</script>
+
+</body>
+</html>

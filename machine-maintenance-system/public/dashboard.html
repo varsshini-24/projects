@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Dashboard</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+  <div class="container">
+    <a class="navbar-brand" href="/dashboard.html">Maintenance System</a>
+    <div class="navbar-nav">
+      <a class="nav-link active" href="/dashboard.html">Dashboard</a>
+      <a class="nav-link" href="/machines.html">Machines</a>
+      <a class="nav-link" href="/maintenance.html">Maintenance</a>
+    </div>
+  </div>
+</nav>
+
+<div class="container py-4">
+  <h3 class="mb-3">Dashboard</h3>
+
+  <div class="row g-3" id="summaryCards"></div>
+
+  <div class="row mt-4 g-3">
+    <div class="col-lg-6">
+      <div class="card">
+        <div class="card-header fw-semibold">Top Risk Machines</div>
+        <div class="card-body p-0">
+          <div class="table-responsive">
+            <table class="table table-striped mb-0">
+              <thead>
+                <tr>
+                  <th>Machine</th>
+                  <th>Issues</th>
+                  <th>Total Cost</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="topRiskTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="text-muted small mt-2">Risk = frequent breakdowns + high cost.</div>
+    </div>
+
+    <div class="col-lg-6">
+      <div class="card">
+        <div class="card-header fw-semibold">Monthly Maintenance Cost</div>
+        <div class="card-body">
+          <canvas id="costChart" height="120"></canvas>
+          <div id="chartMsg" class="small text-muted mt-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+<script>
+    if (localStorage.getItem("loggedIn") !== "true") {
+  window.location.href = "/login.html";
+}
+
+async function safeFetch(url) {
+  const res = await fetch(url);
+  const text = await res.text();
+  try { return JSON.parse(text); } catch { throw new Error(text); }
+}
+
+function card(colorClass, title, value) {
+  return `
+    <div class="col-md-3">
+      <div class="card ${colorClass} text-white">
+        <div class="card-body">
+          <div class="fw-semibold">${title}</div>
+          <div class="display-6">${value}</div>
+        </div>
+      </div>
+    </div>`;
+}
+
+let chartInstance = null;
+
+async function loadDashboard() {
+  try {
+    const summary = await safeFetch("/api/dashboard/summary");
+    const topRisk = await safeFetch("/api/dashboard/top-risk?limit=5");
+    const monthly = await safeFetch("/api/dashboard/monthly-cost");
+
+    // Cards
+    document.getElementById("summaryCards").innerHTML =
+      card("bg-primary", "Total Machines", summary.totalMachines) +
+      card("bg-success", "Working", summary.statusCounts.working) +
+      card("bg-warning", "Maintenance Due", summary.statusCounts.maintenanceDue) +
+      card("bg-danger", "Total Cost (₹)", summary.totalMaintenanceCost);
+
+    // Top risk table
+    document.getElementById("topRiskTable").innerHTML = (topRisk.length ? topRisk : []).map(m => `
+      <tr>
+        <td>${m.machineName}</td>
+        <td>${m.issuesCount}</td>
+        <td>₹${m.totalCost}</td>
+        <td>${m.status}</td>
+      </tr>
+    `).join("") || `<tr><td colspan="4" class="text-center text-muted py-3">No data yet</td></tr>`;
+
+    // Chart
+    const labels = monthly.map(x => `${x.year}-${String(x.month).padStart(2,"0")}`);
+    const costs = monthly.map(x => x.totalCost);
+
+    if (!labels.length) {
+      document.getElementById("chartMsg").innerText =
+        "No monthly data yet (complete a few repairs to generate chart).";
+      return;
+    } else {
+      document.getElementById("chartMsg").innerText = "";
+    }
+
+    // Destroy old chart if reloading
+    if (chartInstance) chartInstance.destroy();
+
+    chartInstance = new Chart(document.getElementById("costChart"), {
+      type: "line",
+      data: {
+        labels,
+        datasets: [{
+          label: "Cost (₹)",
+          data: costs,
+          tension: 0.3
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: { display: true }
+        }
+      }
+    });
+
+  } catch (e) {
+    document.getElementById("summaryCards").innerHTML =
+      `<div class="col-12"><div class="alert alert-danger">Dashboard load failed: ${e.message}</div></div>`;
+  }
+}
+
+loadDashboard();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Machines</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+  <div class="container">
+    <a class="navbar-brand" href="/dashboard.html">Maintenance System</a>
+    <div class="navbar-nav">
+      <a class="nav-link" href="/dashboard.html">Dashboard</a>
+      <a class="nav-link active" href="/machines.html">Machines</a>
+      <a class="nav-link" href="/maintenance.html">Maintenance</a>
+    </div>
+  </div>
+</nav>
+
+<div class="container py-4">
+  <h3 class="mb-3">Machines</h3>
+
+  <div class="card mb-4">
+    <div class="card-header fw-semibold">Add Machine</div>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-3">
+          <label class="form-label">Machine Name</label>
+          <input id="machineName" class="form-control" placeholder="Mixer-03">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Installation Date</label>
+          <input id="installationDate" type="date" class="form-control">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Service Interval (days)</label>
+          <input id="serviceInterval" type="number" class="form-control" value="30">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Criticality</label>
+          <select id="criticalityLevel" class="form-select">
+            <option>Low</option>
+            <option selected>Medium</option>
+            <option>High</option>
+          </select>
+        </div>
+      </div>
+
+      <button class="btn btn-primary mt-3" onclick="addMachine()">Add</button>
+      <span id="msg" class="ms-3"></span>
+    </div>
+  </div>
+
+  <!-- Filters -->
+  <div class="card mb-3">
+    <div class="card-body">
+      <div class="row g-3 align-items-end">
+        <div class="col-md-6">
+          <label class="form-label">Search</label>
+          <input id="searchInput" class="form-control" placeholder="Search by machine name..." oninput="renderTable()">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Status Filter</label>
+          <select id="statusFilter" class="form-select" onchange="renderTable()">
+            <option value="ALL" selected>All</option>
+            <option value="Working">Working</option>
+            <option value="Maintenance Due">Maintenance Due</option>
+            <option value="Under Maintenance">Under Maintenance</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <button class="btn btn-outline-primary w-100" onclick="loadMachines()">Refresh</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header fw-semibold">Machine List</div>
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-striped mb-0">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Status</th>
+              <th>Criticality</th>
+              <th>Service Interval</th>
+              <th>Next Service</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="machineTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal fade" id="editModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Edit Machine</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-2">
+          <div class="text-muted small">Machine:</div>
+          <div id="editMachineName" class="fw-semibold"></div>
+        </div>
+
+        <label class="form-label mt-2">Service Interval (days)</label>
+        <input id="editServiceInterval" type="number" class="form-control">
+
+        <label class="form-label mt-3">Criticality</label>
+        <select id="editCriticality" class="form-select">
+          <option>Low</option>
+          <option>Medium</option>
+          <option>High</option>
+        </select>
+
+        <div id="editMsg" class="small mt-2"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+        <button class="btn btn-primary" onclick="saveEdit()">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    if (localStorage.getItem("loggedIn") !== "true") {
+  window.location.href = "/login.html";
+}
+
+let MACHINES = [];
+let editId = null;
+
+async function safeFetch(url, options) {
+  const res = await fetch(url, options);
+  const text = await res.text();
+  let data;
+  try { data = JSON.parse(text); } catch { data = { message: text }; }
+  if (!res.ok) throw new Error(data.message || "Request failed");
+  return data;
+}
+
+function badge(status) {
+  if (status === "Working") return `<span class="badge bg-success">Working</span>`;
+  if (status === "Under Maintenance") return `<span class="badge bg-secondary">Under Maintenance</span>`;
+  if (status === "Maintenance Due") return `<span class="badge bg-warning text-dark">Maintenance Due</span>`;
+  return `<span class="badge bg-dark">${status}</span>`;
+}
+
+async function loadMachines() {
+  MACHINES = await safeFetch("/api/machines/all");
+  renderTable();
+}
+
+function renderTable() {
+  const q = document.getElementById("searchInput").value.trim().toLowerCase();
+  const f = document.getElementById("statusFilter").value;
+
+  const filtered = MACHINES.filter(m => {
+    const nameOk = m.machineName.toLowerCase().includes(q);
+    const statusOk = (f === "ALL") ? true : (m.status === f);
+    return nameOk && statusOk;
+  });
+
+  document.getElementById("machineTable").innerHTML = filtered.map(m => `
+    <tr>
+      <td>${m.machineName}</td>
+      <td>${badge(m.status)}</td>
+      <td>${m.criticalityLevel}</td>
+      <td>${m.serviceInterval} days</td>
+      <td>${m.nextServiceDate ? new Date(m.nextServiceDate).toLocaleDateString() : "-"}</td>
+      <td>
+        <button class="btn btn-sm btn-outline-primary" onclick="openEdit('${m._id}')">Edit</button>
+        <button class="btn btn-sm btn-danger" onclick="deleteMachine('${m._id}')">Delete</button>
+        <button class="btn btn-sm btn-outline-dark" onclick="copyId('${m._id}')">Copy ID</button>
+      </td>
+    </tr>
+  `).join("") || `<tr><td colspan="6" class="text-center text-muted py-3">No machines found</td></tr>`;
+}
+
+function copyId(id) {
+  navigator.clipboard.writeText(id);
+  alert("Copied Machine ID: " + id);
+}
+
+async function addMachine() {
+  try {
+    const payload = {
+      machineName: document.getElementById("machineName").value.trim(),
+      installationDate: document.getElementById("installationDate").value,
+      serviceInterval: Number(document.getElementById("serviceInterval").value),
+      criticalityLevel: document.getElementById("criticalityLevel").value
+    };
+
+    const res = await safeFetch("/api/machines/add", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+
+    document.getElementById("msg").innerHTML = `<span class="text-success">${res.message}</span>`;
+    document.getElementById("machineName").value = "";
+    await loadMachines();
+  } catch (e) {
+    document.getElementById("msg").innerHTML = `<span class="text-danger">${e.message}</span>`;
+  }
+}
+
+async function deleteMachine(id) {
+  if (!confirm("Delete this machine?")) return;
+  try {
+    await safeFetch(`/api/machines/delete/${id}`, { method: "DELETE" });
+    await loadMachines();
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+function openEdit(id) {
+  editId = id;
+  const m = MACHINES.find(x => x._id === id);
+  document.getElementById("editMachineName").innerText = m.machineName;
+  document.getElementById("editServiceInterval").value = m.serviceInterval;
+  document.getElementById("editCriticality").value = m.criticalityLevel;
+  document.getElementById("editMsg").innerHTML = "";
+
+  new bootstrap.Modal(document.getElementById("editModal")).show();
+}
+
+async function saveEdit() {
+  try {
+    const payload = {
+      serviceInterval: Number(document.getElementById("editServiceInterval").value),
+      criticalityLevel: document.getElementById("editCriticality").value
+    };
+
+    const res = await safeFetch(`/api/machines/update/${editId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+
+    document.getElementById("editMsg").innerHTML = `<span class="text-success">${res.message}</span>`;
+    await loadMachines();
+  } catch (e) {
+    document.getElementById("editMsg").innerHTML = `<span class="text-danger">${e.message}</span>`;
+  }
+}
+
+loadMachines();
+</script>
+</body>
+</html>
+
